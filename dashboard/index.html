@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Likes Batch Processing — Live Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f0f; color: #e0e0e0; min-height: 100vh; padding: 2rem; }
+
+  h1 { font-size: 22px; font-weight: 500; color: #fff; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #666; margin-bottom: 2rem; }
+
+  .status-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 2rem; padding: 10px 14px; background: #1a1a1a; border: 0.5px solid #2a2a2a; border-radius: 8px; font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; flex-shrink: 0; }
+  .dot.green { background: #4ade80; box-shadow: 0 0 6px #4ade8066; }
+  .dot.red { background: #f87171; }
+  .status-text { color: #888; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1.5rem; }
+  .stat { background: #1a1a1a; border: 0.5px solid #2a2a2a; border-radius: 10px; padding: 1rem; text-align: center; }
+  .stat-label { font-size: 11px; color: #555; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-value { font-size: 32px; font-weight: 500; line-height: 1; }
+  .stat-sub { font-size: 11px; color: #444; margin-top: 6px; }
+  .blue { color: #60a5fa; } .green { color: #4ade80; } .white { color: #fff; } .amber { color: #facc15; }
+
+  .bar-row { display: flex; justify-content: space-between; font-size: 11px; color: #555; margin-bottom: 6px; }
+  .bar-wrap { background: #1a1a1a; border-radius: 99px; height: 8px; overflow: hidden; margin-bottom: 1.5rem; }
+  .bar { height: 100%; border-radius: 99px; background: #3b82f6; transition: width 0.5s ease; }
+
+  .controls { display: flex; gap: 10px; margin-bottom: 1.5rem; flex-wrap: wrap; align-items: center; }
+  .btn { padding: 9px 20px; border-radius: 8px; border: 0.5px solid #333; background: transparent; cursor: pointer; font-size: 13px; color: #e0e0e0; transition: all 0.15s; }
+  .btn:hover { background: #1f1f1f; }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-primary { background: #1d4ed8; color: #fff; border-color: transparent; }
+  .btn-primary:hover:not(:disabled) { background: #2563eb; }
+  .btn-danger { background: #7f1d1d; color: #fca5a5; border-color: transparent; }
+  .input-wrap { display: flex; align-items: center; gap: 8px; }
+  .input-wrap label { font-size: 12px; color: #666; }
+  .input-wrap input { background: #1a1a1a; border: 0.5px solid #333; border-radius: 6px; color: #e0e0e0; padding: 8px 12px; font-size: 13px; width: 80px; }
+
+  .section-title { font-size: 11px; font-weight: 500; color: #444; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px; }
+
+  .log-box { background: #080808; border: 0.5px solid #1f1f1f; border-radius: 10px; padding: 14px; height: 220px; overflow-y: auto; font-family: 'Courier New', monospace; font-size: 12px; margin-bottom: 1.5rem; }
+  .log-line { margin: 2px 0; line-height: 1.6; }
+  .c-green { color: #4ade80; } .c-blue { color: #60a5fa; } .c-yellow { color: #facc15; } .c-gray { color: #444; } .c-red { color: #f87171; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { background: #1a1a1a; border: 0.5px solid #2a2a2a; border-radius: 10px; padding: 14px; }
+  .card-title { font-size: 12px; color: #666; margin-bottom: 10px; }
+  .like-btn { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: #0f1e3d; border: 0.5px solid #1d3a6e; border-radius: 8px; cursor: pointer; font-size: 13px; color: #60a5fa; transition: all 0.15s; width: 100%; justify-content: center; margin-bottom: 8px; }
+  .like-btn:hover { background: #162c57; }
+  .like-btn:active { transform: scale(0.97); }
+  .post-input { background: #111; border: 0.5px solid #2a2a2a; border-radius: 6px; color: #e0e0e0; padding: 8px 10px; font-size: 12px; width: 100%; margin-bottom: 8px; }
+
+  @media (max-width: 650px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .grid2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Likes Batch Processing</h1>
+<p class="subtitle">Connected to your real Docker backend — localhost:3000</p>
+
+<div class="status-bar">
+  <div class="dot" id="conn-dot"></div>
+  <span class="status-text" id="conn-text">Connecting to backend...</span>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <div class="stat-label">Likes sent</div>
+    <div class="stat-value white" id="total-sent">0</div>
+    <div class="stat-sub">this session</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Redis queue</div>
+    <div class="stat-value blue" id="queue-count">0</div>
+    <div class="stat-sub">pending</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Processed</div>
+    <div class="stat-value green" id="processed-count">0</div>
+    <div class="stat-sub">by worker</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Response time</div>
+    <div class="stat-value amber" id="resp-time">—</div>
+    <div class="stat-sub">ms (avg)</div>
+  </div>
+</div>
+
+<div class="bar-row">
+  <span>Queue drain progress</span>
+  <span id="pct-label">—</span>
+</div>
+<div class="bar-wrap">
+  <div class="bar" id="queue-bar" style="width: 0%;"></div>
+</div>
+
+<div class="controls">
+  <button class="btn btn-primary" id="btn-load" onclick="runLoadTest()">▶ Load test (500 likes)</button>
+  <div class="input-wrap">
+    <label>Likes:</label>
+    <input type="number" id="custom-count" value="100" min="1" max="2000">
+  </div>
+  <button class="btn" onclick="runCustom()">Send custom</button>
+</div>
+
+<div class="section-title">Live logs</div>
+<div class="log-box" id="log-box">
+  <div class="log-line c-gray">Waiting for backend connection...</div>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <div class="card-title">Manual like — single click</div>
+    <input class="post-input" id="post-id-input" value="post_viral_123" placeholder="Post ID">
+    <input class="post-input" id="user-id-input" value="user_001" placeholder="User ID">
+    <button class="like-btn" onclick="sendSingleLike()">♥ Like this post</button>
+    <div id="single-result" style="font-size: 11px; color: #555; text-align: center;"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">How it works</div>
+    <div style="font-size: 12px; color: #888; line-height: 1.8;">
+      <div>1. Click Like → <span style="color:#60a5fa;">POST /likes</span> → Redis</div>
+      <div>2. Backend returns <span style="color:#4ade80;">202</span> instantly</div>
+      <div>3. Worker polls every <span style="color:#facc15;">2 seconds</span></div>
+      <div>4. Batch of 10 → <span style="color:#a78bfa;">mass INSERT</span> → PostgreSQL</div>
+      <div style="margin-top: 10px; color: #555;">500 likes = only 50 DB queries!</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API = 'http://localhost:3000';
+  let totalSent = 0;
+  let peakQueue = 0;
+  let respTimes = [];
+  let prevQueue = 0;
+
+  // ── SSE Connection ──────────────────────────────────────────────────────────
+  function connectSSE() {
+    const es = new EventSource(`${API}/events`);
+
+    es.onopen = () => {
+      document.getElementById('conn-dot').className = 'dot green';
+      document.getElementById('conn-text').textContent = 'Connected to backend (localhost:3000)';
+      log('✅ Connected to Docker backend', 'c-green');
+    };
+
+    es.onmessage = (e) => {
+      const data = JSON.parse(e.data);
+      if (data.type === 'stats') {
+        updateQueue(data.queue);
+      } else if (data.type === 'like_queued') {
+        updateQueue(data.queue);
+      }
+    };
+
+    es.onerror = () => {
+      document.getElementById('conn-dot').className = 'dot red';
+      document.getElementById('conn-text').textContent = 'Cannot reach backend — is Docker running?';
+      setTimeout(connectSSE, 3000);
+    };
+  }
+
+  function updateQueue(q) {
+    if (q > peakQueue) peakQueue = q;
+    const processed = peakQueue - q;
+    document.getElementById('queue-count').textContent = q;
+    document.getElementById('processed-count').textContent = processed > 0 ? processed : 0;
+
+    if (peakQueue > 0) {
+      const pct = Math.round(((peakQueue - q) / peakQueue) * 100);
+      document.getElementById('queue-bar').style.width = pct + '%';
+      document.getElementById('pct-label').textContent = pct + '%';
+    }
+
+    if (q === 0 && prevQueue > 0) {
+      log('🎉 Queue drained! All likes saved to PostgreSQL', 'c-green');
+    }
+    prevQueue = q;
+  }
+
+  // ── Log helper ──────────────────────────────────────────────────────────────
+  function log(msg, cls) {
+    const box = document.getElementById('log-box');
+    const line = document.createElement('div');
+    line.className = 'log-line ' + (cls || 'c-gray');
+    const ts = new Date().toTimeString().slice(0, 8);
+    line.textContent = `[${ts}] ${msg}`;
+    box.appendChild(line);
+    box.scrollTop = box.scrollHeight;
+    if (box.children.length > 200) box.removeChild(box.firstChild);
+  }
+
+  // ── Send likes in parallel ──────────────────────────────────────────────────
+  async function sendLikes(postId, count) {
+    const CONCURRENCY = 50;
+    let sent = 0;
+    const start = Date.now();
+
+    for (let i = 0; i < count; i += CONCURRENCY) {
+      const chunk = Math.min(CONCURRENCY, count - i);
+      const promises = Array.from({ length: chunk }, (_, j) =>
+        fetch(`${API}/likes`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ post_id: postId, user_id: `user_${i + j}_${Date.now()}` })
+        }).then(r => r.status)
+      );
+      const statuses = await Promise.all(promises);
+      const ok = statuses.filter(s => s === 202).length;
+      sent += ok;
+      totalSent += ok;
+      document.getElementById('total-sent').textContent = totalSent;
+      log(`📥 Sent ${ok}/${chunk} likes (batch ${Math.ceil((i + chunk) / CONCURRENCY)})`, 'c-blue');
+    }
+
+    const elapsed = ((Date.now() - start) / 1000).toFixed(2);
+    const avg = Math.round((Date.now() - start) / count);
+    respTimes.push(avg);
+    document.getElementById('resp-time').textContent = avg;
+    log(`✅ ${sent} likes sent in ${elapsed}s — worker will process in batches of 10`, 'c-green');
+  }
+
+  // ── Load test ───────────────────────────────────────────────────────────────
+  async function runLoadTest() {
+    const btn = document.getElementById('btn-load');
+    btn.disabled = true;
+    peakQueue = 0;
+    log('🚀 Load test starting — 500 users liking post_viral_123', 'c-yellow');
+    await sendLikes('post_viral_123', 500);
+    btn.disabled = false;
+  }
+
+  async function runCustom() {
+    const count = parseInt(document.getElementById('custom-count').value) || 100;
+    peakQueue = 0;
+    log(`🚀 Sending ${count} custom likes...`, 'c-yellow');
+    await sendLikes('post_custom_' + Date.now(), count);
+  }
+
+  // ── Single like ─────────────────────────────────────────────────────────────
+  async function sendSingleLike() {
+    const postId = document.getElementById('post-id-input').value || 'post_123';
+    const userId = document.getElementById('user-id-input').value || 'user_001';
+    const result = document.getElementById('single-result');
+    const t = Date.now();
+    try {
+      const res = await fetch(`${API}/likes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ post_id: postId, user_id: userId })
+      });
+      const ms = Date.now() - t;
+      totalSent++;
+      document.getElementById('total-sent').textContent = totalSent;
+      result.style.color = '#4ade80';
+      result.textContent = `✅ Queued in ${ms}ms — 202 Accepted`;
+      log(`♥ Like queued | post: ${postId} | user: ${userId} | ${ms}ms`, 'c-green');
+    } catch {
+      result.style.color = '#f87171';
+      result.textContent = '❌ Failed — is Docker running?';
+      log('❌ Request failed — check Docker Desktop', 'c-red');
+    }
+  }
+
+  connectSSE();
+</script>
+</body>
+</html>
